@@ -121,5 +121,21 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | 日志有 `patch failed: ...` | PCL2 版本变了，方法名/签名对不上，需要按 `README-Patch.md` 重新定位 |
 
 
+## 锁定 PCL 版本（可选）
+
+PCL 2.99 每次启动都会向 `pcl.meloong.com` 请求更新信息，并在退出时调用自带更新程序替换 `Plain Craft Launcher 2.exe`。补丁是绑在具体构建的 CIL 上的（方法 token、指令形状都会随构建变化），换一个 exe 就要重新确认 5 组补丁能不能全部打上。
+
+想长期停留某个版本、不希望被自动更新打断时，可以屏蔽这个域名：
+
+```powershell
+# 屏蔽更新检查（需要管理员权限，会弹 UAC）
+powershell -ExecutionPolicy Bypass -File .\tools\Block-PclUpdate.ps1
+
+# 想恢复更新
+powershell -ExecutionPolicy Bypass -File .\tools\Block-PclUpdate.ps1 -Undo
+```
+
+脚本只改 hosts，改动前自动备份成 `hosts.bak-时间戳`，重复执行不会写入多次。副作用是启动器的「公告」「PCL 服务器状态」也会一起失效（静默失败），不影响启动游戏、下载 Mod / 资源和外置登录。
+
 ## 许可证
 该程序在 GPLv3 开源协议下发布
