@@ -96,6 +96,11 @@ namespace PclRuntime
         private static string MemberName(object operand) =>
             operand is MethodBase mb ? mb.Name : operand is FieldInfo fi ? fi.Name : null;
 
+        /// <summary>判断是否是调用指定名字的方法（call / callvirt 都算）。</summary>
+        private static bool IsCall(CodeInstruction ins, string methodName) =>
+            (ins.opcode == OpCodes.Call || ins.opcode == OpCodes.Callvirt) &&
+            MemberName(ins.operand) == methodName;
+
         private static CodeInstruction Move(CodeInstruction from, CodeInstruction to)
         {
             to.labels.AddRange(from.labels);
@@ -133,7 +138,8 @@ namespace PclRuntime
         }
 
         // ------------------------------------------------------------------ (2) 修改页 MC 卡片
-        // PageDownloadModify.LoadInstanceFinished: CardMinecraft.Visibility = Collapsed -> Visible
+        // 2.99.0.x：CardMinecraft.Visibility = Collapsed -> Visible
+        // 2.99.1.x：改成 HasDeveloperKey() ? Visible : Collapsed，把闸门判定强制为 true
         private static IEnumerable<CodeInstruction> Transpiler2(IEnumerable<CodeInstruction> instructions)
         {
             var list = instructions.ToList();
@@ -147,6 +153,18 @@ namespace PclRuntime
                     return list;
                 }
             }
+
+            for (int i = 0; i + 1 < list.Count; i++)
+            {
+                if (list[i].opcode == OpCodes.Callvirt && MemberName(list[i].operand) == "get_CardMinecraft" &&
+                    IsCall(list[i + 1], "get_HasDeveloperKey"))
+                {
+                    list[i + 1] = Move(list[i + 1], new CodeInstruction(OpCodes.Ldc_I4_1));
+                    Log.Info("  [2] 新版结构：绕过 HasDeveloperKey 闸门");
+                    return list;
+                }
+            }
+
             throw new InvalidOperationException("CardMinecraft.Visibility pattern not found");
         }
 
@@ -165,9 +183,20 @@ namespace PclRuntime
             var ldftn = list[i - 4];    // ldftn Save_Click
             var newobj = list[i - 3];   // newobj MyListItem/ClickEventHandler
 
-            if (ldarg0.opcode != OpCodes.Ldarg_0 || ldftn.opcode != OpCodes.Ldftn || newobj.opcode != OpCodes.Newobj)
-                throw new InvalidOperationException(
-                    $"unexpected shape around ToListItem: {ldarg0.opcode} {ldftn.opcode} {newobj.opcode}");
+            // 2.99.1.x：PCL 自己把整合包分支补回来了，但外面套了一层 ModSecret.HasDeveloperKey() 闸门，
+            // 旧版那种“平铺”形状已经不存在；这里直接把闸门判定结果强制为 true。
+            if (!(ldarg0.opcode == OpCodes.Ldarg_0 && ldftn.opcode == OpCodes.Ldftn &&
+                  newobj.opcode == OpCodes.Newobj))
+            {
+                int gate = list.FindIndex(x => IsCall(x, "get_HasDeveloperKey"));
+                if (gate < 0 || gate > i)
+                    throw new InvalidOperationException(
+                        $"unexpected shape around ToListItem: {ldarg0.opcode} {ldftn.opcode} {newobj.opcode}");
+
+                list[gate] = Move(list[gate], new CodeInstruction(OpCodes.Ldc_I4_1));
+                Log.Info("  [3] 新版结构：绕过 HasDeveloperKey 闸门");
+                return list;
+            }
 
             var targetField = AccessTools.Field("PCL.PageDownloadResourceDetail:TargetResourceType")
                               ?? throw new MissingFieldException("TargetResourceType");
