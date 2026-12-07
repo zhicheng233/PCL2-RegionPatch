@@ -91,6 +91,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 - Windows + .NET Framework 4.8
 - PCL 2.99.0.0（SHA-256 `6b6e1260cb5a1d6a303855f1c60cab3d0bc1aebba7e40a964180188b271e7386`）
+- PCL 2.99.1.1 亦可（该版本把“开发者密钥”判定 `ModSecret.HasDeveloperKey()` 外提成了闸门，
+  补丁 2/3 会自动识别并绕过；日志里会多出 `新版结构：绕过 HasDeveloperKey 闸门` 一行）
 
 ## 它是怎么生效的
 
